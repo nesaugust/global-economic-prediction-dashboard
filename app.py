@@ -411,7 +411,26 @@ years_sorted = sorted(df["Year"].dropna().unique())
 latest_year = int(df["Year"].max())
 earliest_year = int(df["Year"].min())
 latest_df = df[df["Year"] == latest_year].copy()
-country_list = sorted(df["Country"].dropna().unique())
+
+aggregate_groups = [
+    "Advanced Economies",
+    "Emerging Market and Developing Economies (EMDEs)",
+    "Euro Area",
+    "European Union",
+    "Middle East and Central Asia",
+    "Sub-Saharan Africa",
+    "Latin America and the Caribbean",
+    "Developing Asia",
+    "ASEAN-5",
+    "Major Advanced Economies (G7)",
+    "World",
+]
+
+country_list = sorted(
+    df.loc[~df["Country"].isin(aggregate_groups), "Country"]
+      .dropna()
+      .unique()
+)
 
 
 # ===============================
@@ -811,7 +830,16 @@ if page == "Global Overview":
 elif page == "Country Comparison":
     hero("Economy", "Compare GDP, growth, inflation, unemployment and health score across countries")
 
-    selected_countries = st.multiselect("Choose countries to compare", country_list, default=country_list[:3])
+    default_countries = [
+        c for c in ["Australia", "United States", "Japan"]
+        if c in country_list
+    ]
+
+    selected_countries = st.multiselect(
+        "Choose countries to compare",
+        country_list,
+        default=default_countries
+    )
     compare_df = df[df["Country"].isin(selected_countries)].copy()
     compare_df = compare_df[compare_df["Year"] <= selected_year]
 
