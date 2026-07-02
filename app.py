@@ -846,8 +846,25 @@ elif page == "Country Comparison":
     metric = st.selectbox("Select metric", ["GDP", "GDP_Growth", "Inflation", "Unemployment", "Economic_Health_Score"])
 
     if metric == "Economic_Health_Score":
-        score_plot = score_df.sort_values("Economic_Health_Score", ascending=False).head(20).sort_values("Economic_Health_Score")
-        fig = px.bar(score_plot, y="Country", x="Economic_Health_Score", orientation="h", title="Top Countries by Economic Health Score")
+        if "Year" in score_df.columns:
+            score_plot = score_df[score_df["Year"] == selected_year].copy()
+        else:
+            score_plot = df[df["Year"] == selected_year].copy()
+
+        score_plot = (
+            score_plot
+            .sort_values("Economic_Health_Score", ascending=False)
+            .head(20)
+            .sort_values("Economic_Health_Score")
+        )
+
+        fig = px.bar(
+            score_plot,
+            y="Country",
+            x="Economic_Health_Score",
+            orientation="h",
+            title=f"Top Countries by Economic Health Score ({selected_year})"
+        )
     else:
         fig = px.line(compare_df, x="Year", y=metric, color="Country", markers=True, title=f"{metric.replace('_',' ')} Trend ({selected_year})")
 
