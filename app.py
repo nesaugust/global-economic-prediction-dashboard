@@ -849,13 +849,26 @@ elif page == "Country Comparison":
         score_plot = score_df.sort_values("Economic_Health_Score", ascending=False).head(20).sort_values("Economic_Health_Score")
         fig = px.bar(score_plot, y="Country", x="Economic_Health_Score", orientation="h", title="Top Countries by Economic Health Score")
     else:
-        fig = px.line(compare_df, x="Year", y=metric, color="Country", markers=True, title=f"{metric.replace('_', ' ')} Comparison (up to {selected_year})")
+        fig = px.line(compare_df, x="Year", y=metric, color="Country", markers=True, title=f"{metric.replace('_',' ')} Trend ({selected_year})")
 
     fig = style_fig(fig, height=460)
     st.plotly_chart(fig, use_container_width=True)
 
-    ranking_df = df[df["Year"] == selected_year][["Country", "GDP"]].sort_values("GDP", ascending=False).head(20)
-    styled_dataframe(ranking_df, {"GDP": "{:,.0f}"})
+    st.markdown(
+        f"<div class='panel-title'>Top 20 Countries by GDP ({selected_year})</div>",
+        unsafe_allow_html=True,
+    )
+
+    ranking_df = (
+        df[df["Year"] == selected_year][["Country", "GDP"]]
+        .sort_values("GDP", ascending=False)
+        .head(20)
+    )
+
+    styled_dataframe(
+        ranking_df,
+        {"GDP": "{:,.0f}"}
+    )
 
 # ===============================
 # PAGE 3 — MARKETS (financial stability)
@@ -876,18 +889,27 @@ elif page == "Financial Stability":
     with c3:
         kpi_card("💱", "linear-gradient(135deg,#059669,#047857)", "Exchange Rate",
                   format_number(latest_country["Exchange_Rate"].mean()), None, selected_country)
-
+    st.markdown("<br>", unsafe_allow_html=True)
     col1, col2 = st.columns(2)
     with col1:
         fig = px.line(country_fin, x="Year", y="Total_Reserves", markers=True, title=f"Total Reserves — {selected_country}")
+        st.markdown(
+            "<div class='panel-title'>Total Reserves Trend</div>",
+            unsafe_allow_html=True,
+        )
         fig = style_fig(fig)
         st.plotly_chart(fig, use_container_width=True)
     with col2:
         fig = px.line(country_fin, x="Year", y="Stock_Market", markers=True, title=f"Stock Market — {selected_country}")
+        st.markdown(
+            "<div class='panel-title'>Stock Market Trend</div>",
+            unsafe_allow_html=True,
+        )
         fig = style_fig(fig)
         st.plotly_chart(fig, use_container_width=True)
 
     fig = px.line(country_fin, x="Year", y="Exchange_Rate", markers=True, title=f"Exchange Rate — {selected_country}")
+    st.markdown("<br>", unsafe_allow_html=True)
     fig = style_fig(fig)
     st.plotly_chart(fig, use_container_width=True)
 
