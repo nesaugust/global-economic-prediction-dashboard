@@ -42,44 +42,85 @@ html, body, [class*="css"] { font-family: 'Inter', sans-serif; }
 
 .block-container { padding-top: 1.2rem; padding-bottom: 4rem; max-width: 1400px; }
 
-/* ---------- Sidebar (left nav rail, like GEIP) ---------- */
+/* ---------- Sidebar mockup style ---------- */
 section[data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #030712 0%, #07111f 55%, #020617 100%);
-    border-right: 1px solid rgba(148,163,184,0.14);
-}
-section[data-testid="stSidebar"] * { color: #CBD5E1 !important; }
-section[data-testid="stSidebar"] h1 { font-size: 22px !important; font-weight: 800 !important; }
-
-.sidebar-brand {
-    display:flex; align-items:center; gap:8px;
-    font-size:16px; font-weight:800; color:#E0F2FE;
-    margin: 6px 0 18px 2px;
-}
-.sidebar-brand .brand-dot {
-    width:18px; height:18px; border-radius:50%;
-    display:inline-flex; align-items:center; justify-content:center;
-    background:rgba(56,189,248,0.12);
-    border:1px solid rgba(125,211,252,0.35);
-    color:#7DD3FC !important; font-size:11px;
+    width: 250px !important;
+    background:
+        linear-gradient(180deg, rgba(3,7,18,0.98), rgba(7,17,31,0.96), rgba(2,6,23,0.98));
+    border-right: 1px solid rgba(96,165,250,0.18);
 }
 
-[data-testid="stSidebar"] div[role="radiogroup"] label {
-    background: transparent;
+section[data-testid="stSidebar"] > div {
+    padding: 22px 16px;
+}
+
+.sidebar-logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 28px;
+    font-weight: 800;
+    color: #F8FAFC;
+    margin-bottom: 28px;
+}
+
+.sidebar-logo-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(37,99,235,0.14);
+    border: 1px solid rgba(56,189,248,0.55);
+    color: #38BDF8;
+    box-shadow: 0 0 24px rgba(37,99,235,0.35);
+}
+
+.sidebar-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    padding: 12px 14px;
+    margin-bottom: 7px;
+    border-radius: 11px;
+    color: #CBD5E1;
+    font-size: 15px;
+    font-weight: 500;
     border: 1px solid transparent;
-    border-radius: 10px;
-    padding: 0.55rem 0.7rem;
-    margin-bottom: 4px;
-    transition: all .18s ease;
 }
-[data-testid="stSidebar"] div[role="radiogroup"] label:hover {
-    background: rgba(37,99,235,0.10);
-    border-color: rgba(96,165,250,0.16);
+
+.sidebar-nav-item.active {
+    background: linear-gradient(135deg, rgba(37,99,235,0.55), rgba(29,78,216,0.35));
+    border: 1px solid rgba(96,165,250,0.65);
+    color: #FFFFFF;
+    box-shadow:
+        inset 0 0 22px rgba(59,130,246,0.25),
+        0 0 24px rgba(37,99,235,0.35);
 }
-[data-testid="stSidebar"] div[role="radiogroup"] label p {
-    color: #CBD5E1 !important;
-    font-size: 13px !important;
-    font-weight: 650 !important;
-    letter-spacing: -0.01em;
+
+.sidebar-nav-icon {
+    width: 18px;
+    height: 18px;
+    color: #93C5FD;
+    flex-shrink: 0;
+}
+
+.sidebar-nav-item.active .sidebar-nav-icon {
+    color: #FFFFFF;
+}
+
+.sidebar-divider {
+    height: 1px;
+    background: rgba(148,163,184,0.14);
+    margin: 18px 0;
+}
+
+.sidebar-small {
+    font-size: 12px;
+    color: #64748B;
+    margin-top: 6px;
+    padding-left: 14px;
 }
 
 /* Hide Streamlit's native radio circle marker — it's always the first child
@@ -576,30 +617,181 @@ def range_years(range_label, up_to_year):
 
 
 # ===============================
-# SIDEBAR NAV — icon rail like GEIP
+# SIDEBAR NAV — mockup style
 # ===============================
-st.sidebar.markdown("<div class='sidebar-brand'><span class='brand-dot'>◎</span><span>GEIP</span></div>", unsafe_allow_html=True)
 
 NAV_OPTIONS = [
-    "◎  Overview",
-    "▣  Economy",
-    "◇  Markets",
-    "◌  Trade",
-    "◉  Risk Intelligence",
-    "△  AI Predictions",
-    "⬡  Country Analysis",
-    "□  Data Explorer",
+    "Overview",
+    "Economy",
+    "Markets",
+    "Trade",
+    "Risk Intelligence",
+    "AI Predictions",
+    "Country Analysis",
+    "Data Explorer",
 ]
-nav_choice = st.sidebar.radio("Navigation", NAV_OPTIONS, label_visibility="collapsed")
+
+if "nav_choice" not in st.session_state:
+    st.session_state["nav_choice"] = "Overview"
 
 st.sidebar.markdown(
-    "<div style='height:8px;'></div>"
-    "<div class='nav-disabled'><span class='nav-icon'>□</span>&nbsp;&nbsp;Reports</div>"
-    "<div class='nav-disabled'><span class='nav-icon'>○</span>&nbsp;&nbsp;Alerts</div>"
-    "<div class='nav-disabled'><span class='nav-icon'>◌</span>&nbsp;&nbsp;Settings</div>"
-    "<div style='font-size:10.5px;color:#475569;padding:4px 8px;'>Coming soon</div>",
+    """
+    <div class="sidebar-logo">
+        <div class="sidebar-logo-icon">
+            <svg class="sidebar-nav-icon" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/>
+                <path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9M12 3c-2.5 2.7-3.8 5.7-3.8 9s1.3 6.3 3.8 9" stroke="currentColor" stroke-width="1.8"/>
+            </svg>
+        </div>
+        GEIP
+    </div>
+    """,
     unsafe_allow_html=True,
 )
+
+icons = {
+    "Overview": """
+        <svg class="sidebar-nav-icon" viewBox="0 0 24 24" fill="none">
+            <path d="M3 10.5L12 3l9 7.5V21h-6v-6H9v6H3V10.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+        </svg>
+    """,
+    "Economy": """
+        <svg class="sidebar-nav-icon" viewBox="0 0 24 24" fill="none">
+            <path d="M4 20h16M6 16V9M12 16V5M18 16v-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M4 9l8-5 8 5" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+        </svg>
+    """,
+    "Markets": """
+        <svg class="sidebar-nav-icon" viewBox="0 0 24 24" fill="none">
+            <path d="M4 18l5-5 4 3 7-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M15 7h5v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+    """,
+    "Trade": """
+        <svg class="sidebar-nav-icon" viewBox="0 0 24 24" fill="none">
+            <path d="M7 7h13M17 4l3 3-3 3M17 17H4M7 14l-3 3 3 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+    """,
+    "Risk Intelligence": """
+        <svg class="sidebar-nav-icon" viewBox="0 0 24 24" fill="none">
+            <path d="M12 3l7 3v5c0 4.8-2.9 8.5-7 10-4.1-1.5-7-5.2-7-10V6l7-3z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M12 8v5M12 16h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+    """,
+    "AI Predictions": """
+        <svg class="sidebar-nav-icon" viewBox="0 0 24 24" fill="none">
+            <path d="M8 9h8M8 15h8M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <rect x="6" y="6" width="12" height="12" rx="3" stroke="currentColor" stroke-width="1.8"/>
+        </svg>
+    """,
+    "Country Analysis": """
+        <svg class="sidebar-nav-icon" viewBox="0 0 24 24" fill="none">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9M12 3c-2.5 2.7-3.8 5.7-3.8 9s1.3 6.3 3.8 9" stroke="currentColor" stroke-width="1.8"/>
+        </svg>
+    """,
+    "Data Explorer": """
+        <svg class="sidebar-nav-icon" viewBox="0 0 24 24" fill="none">
+            <path d="M5 4h14v16H5V4z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+    """,
+}
+
+for item in NAV_OPTIONS:
+    active_class = "active" if st.session_state["nav_choice"] == item else ""
+
+    if st.sidebar.button(
+        item,
+        key=f"nav_{item}",
+        use_container_width=True,
+    ):
+        st.session_state["nav_choice"] = item
+        st.rerun()
+
+    st.sidebar.markdown(
+        f"""
+        <script>
+        </script>
+        """,
+        unsafe_allow_html=True,
+    )
+
+# Hide native button style and rebuild sidebar visual labels
+st.sidebar.markdown(
+    """
+    <style>
+    section[data-testid="stSidebar"] .stButton > button {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        color: transparent !important;
+        height: 0px !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+for item in NAV_OPTIONS:
+    active_class = "active" if st.session_state["nav_choice"] == item else ""
+    st.sidebar.markdown(
+        f"""
+        <div class="sidebar-nav-item {active_class}">
+            {icons[item]}
+            <span>{item}</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+st.sidebar.markdown(
+    """
+    <div class="sidebar-divider"></div>
+
+    <div class="sidebar-nav-item">
+        <svg class="sidebar-nav-icon" viewBox="0 0 24 24" fill="none">
+            <path d="M6 3h9l3 3v15H6V3z" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M15 3v4h4" stroke="currentColor" stroke-width="1.8"/>
+        </svg>
+        <span>Reports</span>
+    </div>
+
+    <div class="sidebar-nav-item">
+        <svg class="sidebar-nav-icon" viewBox="0 0 24 24" fill="none">
+            <path d="M18 16v-5a6 6 0 10-12 0v5l-2 2h16l-2-2z" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M10 21h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <span>Alerts</span>
+    </div>
+
+    <div class="sidebar-nav-item">
+        <svg class="sidebar-nav-icon" viewBox="0 0 24 24" fill="none">
+            <path d="M12 15.5A3.5 3.5 0 1112 8a3.5 3.5 0 010 7.5z" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M19.4 15a8 8 0 000-6M4.6 9a8 8 0 000 6M9 4.6a8 8 0 006 0M15 19.4a8 8 0 00-6 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <span>Settings</span>
+    </div>
+
+    <div class="sidebar-small">Coming soon</div>
+    """,
+    unsafe_allow_html=True,
+)
+
+nav_choice = st.session_state["nav_choice"]
+
+page = {
+    "Overview": "Global Overview",
+    "Economy": "Country Comparison",
+    "Markets": "Financial Stability",
+    "Trade": "Trade Analytics",
+    "Risk Intelligence": "Global Risk Intelligence",
+    "AI Predictions": "AI Prediction",
+    "Country Analysis": "Country Clustering",
+    "Data Explorer": "Data Explorer",
+}[nav_choice]
 
 # ===============================
 # TOP BAR — search (decorative) + Year + View, wired to every page below
