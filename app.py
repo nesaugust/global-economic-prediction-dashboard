@@ -811,17 +811,6 @@ else:
     selected_country = st.session_state.get("focus_country_select", country_list[0])
 st.session_state["focus_country"] = selected_country
 
-page = {
-    "◎  Overview": "Global Overview",
-    "▣  Economy": "Country Comparison",
-    "◇  Markets": "Financial Stability",
-    "◌  Trade": "Trade Analytics",
-    "◉  Risk Intelligence": "Global Risk Intelligence",
-    "△  AI Predictions": "AI Prediction",
-    "⬡  Country Analysis": "Country Clustering",
-    "□  Data Explorer": "Data Explorer",
-}[nav_choice]
-
 prev_year = previous_year(selected_year)
 
 # ===============================
