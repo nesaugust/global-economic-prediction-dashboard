@@ -846,21 +846,34 @@ elif page == "Country Comparison":
     metric = st.selectbox("Select metric", ["GDP", "GDP_Growth", "Inflation", "Unemployment", "Economic_Health_Score"])
 
     if metric == "Economic_Health_Score":
-        score_plot = (
-            df[df["Year"] == selected_year]
-            .dropna(subset=["Economic_Health_Score"])
-            .sort_values("Economic_Health_Score", ascending=False)
-            .head(20)
-            .sort_values("Economic_Health_Score")
-        )
+        if "Economic_Health_Score" in df.columns:
+            score_source = df[df["Year"] == selected_year].copy()
+        elif "Economic_Health_Score" in score_df.columns:
+            score_source = score_df.copy()
+            if "Year" in score_source.columns:
+                score_source = score_source[score_source["Year"] == selected_year]
+        else:
+            score_source = pd.DataFrame()
 
-        fig = px.bar(
-            score_plot,
-            y="Country",
-            x="Economic_Health_Score",
-            orientation="h",
-            title=f"Top Countries by Economic Health Score ({selected_year})"
-        )
+        if score_source.empty:
+            st.warning(f"Economic Health Score data is not available for {selected_year}.")
+            fig = go.Figure()
+        else:
+            score_plot = (
+                score_source
+                .dropna(subset=["Economic_Health_Score"])
+                .sort_values("Economic_Health_Score", ascending=False)
+                .head(20)
+                .sort_values("Economic_Health_Score")
+            )
+
+            fig = px.bar(
+                score_plot,
+                y="Country",
+                x="Economic_Health_Score",
+                orientation="h",
+                title=f"Top Countries by Economic Health Score ({selected_year})"
+            )
     else:
         fig = px.line(compare_df, x="Year", y=metric, color="Country", markers=True, title=f"{metric.replace('_',' ')} Trend ({selected_year})")
 
