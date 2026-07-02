@@ -846,13 +846,9 @@ elif page == "Country Comparison":
     metric = st.selectbox("Select metric", ["GDP", "GDP_Growth", "Inflation", "Unemployment", "Economic_Health_Score"])
 
     if metric == "Economic_Health_Score":
-        if "Year" in score_df.columns:
-            score_plot = score_df[score_df["Year"] == selected_year].copy()
-        else:
-            score_plot = df[df["Year"] == selected_year].copy()
-
         score_plot = (
-            score_plot
+            df[df["Year"] == selected_year]
+            .dropna(subset=["Economic_Health_Score"])
             .sort_values("Economic_Health_Score", ascending=False)
             .head(20)
             .sort_values("Economic_Health_Score")
