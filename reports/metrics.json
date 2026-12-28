@@ -1,0 +1,42 @@
+{
+  "rows": 2254,
+  "countries": 87,
+  "years": [
+    1998,
+    2025
+  ],
+  "missing_share": {
+    "Inflation": 0.387,
+    "Unemployment": 0.329,
+    "Exports": 0.573,
+    "Imports": 0.547,
+    "Stock_Market": 0.238,
+    "Total_Reserves": 0.067
+  },
+  "validation": {
+    "one row per country and year": true,
+    "no regional aggregates": true,
+    "GDP is always positive": true,
+    "unemployment is between 0 and 100": true,
+    "no infinite growth rates": true,
+    "inflation is not dominated by one filled value": true,
+    "each country's years are consecutive": true,
+    "at least 80 countries": true
+  },
+  "inflation": {
+    "test_rows": 732,
+    "countries": 57,
+    "model_mae": 1.18,
+    "baseline_mae": 1.21,
+    "years_model_wins": 6,
+    "test_years": 13
+  },
+  "contraction": {
+    "test_rows": 1130,
+    "contraction_rate": 0.142,
+    "roc_auc": 0.532,
+    "pr_auc": 0.161,
+    "roc_auc_excluding_2020": 0.67,
+    "baseline_roc_auc": 0.606
+  }
+}

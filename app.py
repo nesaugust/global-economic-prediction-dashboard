@@ -1,19 +1,13 @@
-import streamlit as st
-import pandas as pd
+import json
+from pathlib import Path
+
+import joblib
 import numpy as np
+import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import plotly.io as pio
-import joblib
-
-try:
-    from sklearn.preprocessing import StandardScaler
-    from sklearn.decomposition import PCA
-    from sklearn.cluster import KMeans
-except Exception:
-    StandardScaler = None
-    PCA = None
-    KMeans = None
+import streamlit as st
 
 st.set_page_config(
     page_title="GEIP — Global Economic Intelligence Platform",
@@ -219,6 +213,7 @@ div[data-testid="stDataFrame"] td { color: #CBD5E1 !important; }
 div[data-testid="stDataFrame"] tbody tr:hover { background: #1F2937 !important; }
 
 header[data-testid="stHeader"] { background: transparent; }
+[data-testid="stMetricValue"] { font-size: 1.35rem !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -228,156 +223,50 @@ header[data-testid="stHeader"] { background: transparent; }
 @st.cache_data
 def load_data():
     df = pd.read_csv("processed_global_economy_data.csv")
+    # Source files report these in millions of constant 2010 US dollars.
+    df[["GDP", "Exports", "Imports", "Trade_Balance"]] *= 1_000_000
     risk_df = pd.read_csv("Prediction_Data/risk_score_data.csv")
-    score_df = pd.read_csv("Prediction_Data/economic_score_data.csv")
     cluster_df = pd.read_csv("Prediction_Data/country_cluster_data.csv")
     anomaly_df = pd.read_csv("Prediction_Data/anomaly_detection_data.csv")
-    recession_df = pd.read_csv("Prediction_Data/recession_probability_data.csv")
-    return df, risk_df, score_df, cluster_df, anomaly_df, recession_df
+    return df, risk_df, cluster_df, anomaly_df
 
 
-df, risk_df, score_df, cluster_df, anomaly_df, recession_df = load_data()
-
-RISK_LEVEL_ALIASES = {
-    "low": {"low", "low risk", "minimal", "safe"},
-    "medium": {"medium", "moderate", "mid", "medium risk", "average"},
-    "high": {"high", "high risk", "elevated"},
-    "crisis": {"crisis", "critical", "very high", "severe", "crisis risk", "extreme"},
-}
+@st.cache_resource
+def load_inflation_model():
+    return joblib.load("models/inflation_model.pkl")
 
 
-def _normalized_risk_series(source_df=None):
-    frame = risk_df if source_df is None else source_df
-    if "Risk_Level" not in frame.columns:
-        return pd.Series([], dtype=str)
-    return frame["Risk_Level"].astype(str).str.strip().str.lower()
+df, risk_df, cluster_df, anomaly_df = load_data()
+METRICS = json.loads(Path("reports/metrics.json").read_text(encoding="utf-8"))
+
+RISK_LEVELS = ["Low Risk", "Medium Risk", "High Risk"]
+RISK_COLORS = ["5,150,105", "217,119,6", "220,38,38"]
 
 
-def risk_level_counts(source_df=None):
-    """Case/whitespace/synonym-tolerant counts for the four risk chips.
-    Pass a year-filtered dataframe so KPI cards respond to the selected year."""
-    normalized = _normalized_risk_series(source_df)
-    return {
-        bucket: int(normalized.isin(aliases).sum())
-        for bucket, aliases in RISK_LEVEL_ALIASES.items()
-    }
+def risk_level_counts(frame):
+    counts = frame["Risk_Level"].value_counts()
+    return {level: int(counts.get(level, 0)) for level in RISK_LEVELS}
 
-
-def risk_level_raw_values(source_df=None):
-    frame = risk_df if source_df is None else source_df
-    if "Risk_Level" not in frame.columns:
-        return []
-    return sorted(frame["Risk_Level"].dropna().astype(str).unique().tolist())
-
-
-if "Crisis_Alert" not in risk_df.columns and "Risk_Level" in risk_df.columns:
-    _normalized = _normalized_risk_series(risk_df)
-    risk_df["Crisis_Alert"] = np.where(
-        _normalized.isin(RISK_LEVEL_ALIASES["crisis"] | RISK_LEVEL_ALIASES["high"]),
-        "Crisis Warning",
-        "Normal",
-    )
-
-
-def _minmax(series, reverse=False):
-    values = pd.to_numeric(series, errors="coerce")
-    if reverse:
-        values = -values
-    low, high = values.min(), values.max()
-    if pd.isna(low) or pd.isna(high) or high == low:
-        return pd.Series(np.zeros(len(values)), index=values.index)
-    return (values - low) / (high - low)
-
-
-def build_year_risk_df(year):
-    """Return risk data for the selected year.
-    If risk_score_data.csv already has Year, use it. Otherwise compute a yearly
-    risk score from the main economic dataset so the page still changes by year."""
-    if "Year" in risk_df.columns:
-        frame = risk_df[risk_df["Year"] == year].copy()
-        if not frame.empty:
-            if "Crisis_Alert" not in frame.columns and "Risk_Level" in frame.columns:
-                norm = _normalized_risk_series(frame)
-                frame["Crisis_Alert"] = np.where(
-                    norm.isin(RISK_LEVEL_ALIASES["crisis"] | RISK_LEVEL_ALIASES["high"]),
-                    "Crisis Warning",
-                    "Normal",
-                )
-            return frame
-
-    frame = df[df["Year"] == year].copy()
-    if frame.empty:
-        return pd.DataFrame(columns=["Country", "Year", "Global_Risk_Score", "Risk_Level", "Crisis_Alert"])
-
-    risk_parts = []
-    for col, reverse in [
-        ("Inflation", False),
-        ("Unemployment", False),
-        ("GDP_Growth", True),
-        ("Trade_Balance", True),
-        ("Stock_Growth", True),
-    ]:
-        if col in frame.columns:
-            risk_parts.append(_minmax(frame[col], reverse=reverse))
-
-    if risk_parts:
-        risk_score = pd.concat(risk_parts, axis=1).mean(axis=1) * 100
-    else:
-        risk_score = pd.Series(np.zeros(len(frame)), index=frame.index)
-
-    out = frame[["Country", "Year"]].copy()
-    out["Global_Risk_Score"] = risk_score.round(2)
-    out["Risk_Level"] = pd.cut(
-        out["Global_Risk_Score"],
-        bins=[-0.01, 25, 50, 75, 100],
-        labels=["Low Risk", "Medium Risk", "High Risk", "Crisis Risk"],
-    ).astype(str)
-    out["Crisis_Alert"] = np.where(out["Global_Risk_Score"] >= 75, "Crisis Warning", "Normal")
-    return out
-
-
-def build_year_cluster_df(year):
-    """Return clustering data for the selected year.
-    If country_cluster_data.csv already has Year, use it. Otherwise recompute
-    PCA + KMeans from the main dataset for the chosen year."""
-    if "Year" in cluster_df.columns:
-        frame = cluster_df[cluster_df["Year"] == year].copy()
-        if not frame.empty:
-            return frame
-
-    frame = df[df["Year"] == year].copy()
-    cluster_features = [
-        c for c in ["GDP", "GDP_Growth", "Inflation", "Unemployment", "Trade_Balance", "Total_Reserves", "Stock_Growth"]
-        if c in frame.columns
-    ]
-    if frame.empty or len(cluster_features) < 2:
-        return pd.DataFrame(columns=["Country", "Year", "PCA1", "PCA2", "Cluster"] + cluster_features)
-
-    X = frame[cluster_features].apply(pd.to_numeric, errors="coerce")
-    X = X.fillna(X.median(numeric_only=True)).fillna(0)
-
-    if StandardScaler is not None and PCA is not None and KMeans is not None and len(X) >= 3:
-        X_scaled = StandardScaler().fit_transform(X)
-        pca_values = PCA(n_components=2, random_state=42).fit_transform(X_scaled)
-        k = min(4, len(X))
-        clusters = KMeans(n_clusters=k, random_state=42, n_init=10).fit_predict(X_scaled)
-    else:
-        pca_values = np.column_stack([X.iloc[:, 0].to_numpy(), X.iloc[:, 1].to_numpy()])
-        clusters = np.zeros(len(X), dtype=int)
-
-    out = frame[["Country", "Year"] + cluster_features].copy()
-    out["PCA1"] = pca_values[:, 0]
-    out["PCA2"] = pca_values[:, 1]
-    out["Cluster"] = clusters.astype(int)
-    return out
 
 # ---- Region mapping (used for the Inflation Heatmap, grouped like the mockup) ----
 REGION_MAP = {
+    "Albania": "Europe", "Belarus": "Europe", "Bosnia and Herzegovina": "Europe",
+    "Bulgaria": "Europe", "Croatia": "Europe", "Cyprus": "Europe",
+    "Estonia": "Europe", "Iceland": "Europe", "Latvia": "Europe",
+    "Lithuania": "Europe", "Luxembourg": "Europe", "Malta": "Europe",
+    "North Macedonia": "Europe", "Serbia": "Europe", "Slovakia": "Europe",
+    "Slovenia": "Europe",
+    "Bahrain": "Asia", "Georgia": "Asia", "Hong Kong SAR, China": "Asia",
+    "Jordan": "Asia", "Kuwait": "Asia", "Mongolia": "Asia",
+    "Sri Lanka": "Asia", "Taiwan, China": "Asia", "West Bank and Gaza": "Asia",
+    "Botswana": "Africa", "Tunisia": "Africa",
+    "Costa Rica": "North America", "El Salvador": "North America", "Guatemala": "North America",
+    "Honduras": "North America", "Nicaragua": "North America",
     # North America
     "United States": "North America", "Canada": "North America", "Mexico": "North America",
     # South America
     "Brazil": "South America", "Argentina": "South America", "Chile": "South America",
-    "Colombia": "South America", "Peru": "South America", "Venezuela": "South America",
+    "Colombia": "South America", "Peru": "South America", "Venezuela, RB": "South America",
     "Ecuador": "South America", "Bolivia": "South America", "Paraguay": "South America", "Uruguay": "South America",
     # Europe
     "Germany": "Europe", "France": "Europe", "United Kingdom": "Europe", "Italy": "Europe",
@@ -385,15 +274,15 @@ REGION_MAP = {
     "Poland": "Europe", "Belgium": "Europe", "Austria": "Europe", "Norway": "Europe",
     "Denmark": "Europe", "Finland": "Europe", "Ireland": "Europe", "Portugal": "Europe",
     "Greece": "Europe", "Czech Republic": "Europe", "Romania": "Europe", "Hungary": "Europe",
-    "Russia": "Europe", "Ukraine": "Europe",
+    "Russian Federation": "Europe", "Ukraine": "Europe",
     # Asia
-    "China": "Asia", "India": "Asia", "Japan": "Asia", "South Korea": "Asia", "Indonesia": "Asia",
-    "Saudi Arabia": "Asia", "Turkey": "Asia", "Thailand": "Asia", "Vietnam": "Asia",
+    "China": "Asia", "India": "Asia", "Japan": "Asia", "Korea, Rep.": "Asia", "Indonesia": "Asia",
+    "Saudi Arabia": "Asia", "Turkey": "Asia", "Thailand": "Asia", "Viet Nam": "Asia",
     "Malaysia": "Asia", "Philippines": "Asia", "Pakistan": "Asia", "Bangladesh": "Asia",
-    "Singapore": "Asia", "United Arab Emirates": "Asia", "Israel": "Asia", "Iran": "Asia",
+    "Singapore": "Asia", "United Arab Emirates": "Asia", "Israel": "Asia", "Iran, Islamic Rep.": "Asia",
     "Iraq": "Asia", "Qatar": "Asia", "Kazakhstan": "Asia",
     # Africa
-    "South Africa": "Africa", "Nigeria": "Africa", "Egypt": "Africa", "Kenya": "Africa",
+    "South Africa": "Africa", "Nigeria": "Africa", "Egypt, Arab Rep.": "Africa", "Kenya": "Africa",
     "Morocco": "Africa", "Algeria": "Africa", "Ethiopia": "Africa", "Ghana": "Africa", "Angola": "Africa",
     # Oceania
     "Australia": "Oceania", "New Zealand": "Oceania",
@@ -412,26 +301,9 @@ latest_year = int(df["Year"].max())
 earliest_year = int(df["Year"].min())
 latest_df = df[df["Year"] == latest_year].copy()
 
-aggregate_groups = [
-    "Advanced Economies",
-    "Emerging Market and Developing Economies (EMDEs)",
-    "Euro Area",
-    "European Union",
-    "Middle East and Central Asia",
-    "Sub-Saharan Africa",
-    "Latin America and the Caribbean",
-    "Developing Asia",
-    "ASEAN-5",
-    "Major Advanced Economies (G7)",
-    "World",
-]
-
-country_list = sorted(
-    df.loc[~df["Country"].isin(aggregate_groups), "Country"]
-      .dropna()
-      .unique()
-)
-
+country_list = sorted(df["Country"].unique())
+# Trade and reserves end in 2024, so 2025 is only partly reported.
+last_complete_year = int(df.loc[df["Exports"].notna(), "Year"].max())
 
 # ===============================
 # HELPERS
@@ -441,6 +313,8 @@ def format_number(value, prefix="", pct=False):
         return "N/A"
     if pct:
         return f"{value:.2f}%"
+    if abs(value) >= 1_000_000_000_000:
+        return f"{prefix}{value / 1_000_000_000_000:.2f}T"
     if abs(value) >= 1_000_000_000:
         return f"{prefix}{value / 1_000_000_000:.2f}B"
     if abs(value) >= 1_000_000:
@@ -650,7 +524,7 @@ page = NAV_OPTIONS[nav_choice]
 # ===============================
 top_l, top_r1, top_r2 = st.columns([5, 1.4, 1.4])
 with top_r1:
-    selected_year = st.selectbox("Period", years_sorted, index=len(years_sorted) - 1, label_visibility="collapsed")
+    selected_year = st.selectbox("Period", years_sorted, index=years_sorted.index(last_complete_year), label_visibility="collapsed")
 with top_r2:
     view_mode = st.selectbox("View", ["Global View", "Country View"], label_visibility="collapsed")
 
@@ -660,7 +534,7 @@ st.session_state["view_mode"] = view_mode
 if view_mode == "Country View":
     selected_country = st.selectbox("Focus country", country_list, key="focus_country_select")
 else:
-    selected_country = st.session_state.get("focus_country_select", country_list[0])
+    selected_country = st.session_state.get("focus_country_select", "Australia")
 st.session_state["focus_country"] = selected_country
 
 prev_year = previous_year(selected_year)
@@ -669,7 +543,7 @@ prev_year = previous_year(selected_year)
 # PAGE 1 — GLOBAL OVERVIEW
 # ===============================
 if page == "Global Overview":
-    hero("Global Economic Intelligence Platform", "AI-powered macroeconomic analytics")
+    hero("Global Economic Intelligence Platform", "Macroeconomic trends, country comparison and next-year inflation estimates")
 
     year_df = scoped_frame(selected_year)
     prev_df = scoped_frame(prev_year) if prev_year is not None else None
@@ -698,11 +572,11 @@ if page == "Global Overview":
 
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        kpi_card("🌐", "linear-gradient(135deg,#2563EB,#1D4ED8)", "Average GDP (Nominal)",
+        kpi_card("🌐", "linear-gradient(135deg,#2563EB,#1D4ED8)", "Average GDP (2010 US$)",
                   format_number(year_df["GDP"].mean(), prefix="$"), kpi_delta("GDP"),
                   f"vs {prev_year}" if prev_year else "No prior year", gdp_hist, "GDP", "rgb(59,130,246)")
     with c2:
-        kpi_card("💲", "linear-gradient(135deg,#7C3AED,#5B21B6)", "Average Inflation (CPI)",
+        kpi_card("💲", "linear-gradient(135deg,#7C3AED,#5B21B6)", "Average Core Inflation",
                   format_number(year_df["Inflation"].mean(), pct=True), kpi_delta("Inflation"),
                   f"vs {prev_year}" if prev_year else "No prior year", inf_hist, "Inflation", "rgb(129,140,248)")
     with c3:
@@ -744,7 +618,7 @@ if page == "Global Overview":
 
     left2, right2 = st.columns([1.05, 1])
     with left2:
-        st.markdown(f"<div class='panel-title'>Regional Inflation Heatmap (CPI)</div><div class='panel-sub'>By region, up to {selected_year}</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='panel-title'>Regional Core Inflation Heatmap</div><div class='panel-sub'>By region, up to {selected_year}</div>", unsafe_allow_html=True)
         heat_scope = df[df["Year"] <= selected_year]
         heat_scope = heat_scope[heat_scope["Year"] >= max(earliest_year, selected_year - 9)]
         pivot = heat_scope.pivot_table(index="Region", columns="Year", values="Inflation", aggfunc="mean")
@@ -773,7 +647,7 @@ if page == "Global Overview":
     p1, p2, p3 = st.columns(3)
 
     with p1:
-        st.markdown(f"<div class='panel-title'>AI Economic Prediction</div><div class='panel-sub'>{selected_year} snapshot</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='panel-title'>Average GDP Growth</div><div class='panel-sub'>{selected_year} snapshot</div>", unsafe_allow_html=True)
         growth_val = year_df["GDP_Growth"].mean()
         if pd.isna(growth_val):
             growth_val = 0.0
@@ -794,34 +668,25 @@ if page == "Global Overview":
         ))
         fig = style_fig(fig, height=260)
         st.plotly_chart(fig, use_container_width=True)
-        st.caption(f"Projected GDP growth · {scope_label}")
+        st.caption(f"Observed GDP growth · {scope_label}")
 
     with p2:
         st.markdown("<div class='panel-title'>Risk Intelligence</div>", unsafe_allow_html=True)
-        counts = risk_level_counts()
-        rc1, rc2 = st.columns(2)
-        with rc1:
-            st.markdown(f"<div class='risk-chip' style='background:rgba(5,150,105,0.12);border-color:rgba(5,150,105,0.35);'>"
-                        f"<div class='rc-label'>Low Risk</div><div class='rc-count'>{counts['low']}</div></div>", unsafe_allow_html=True)
-        with rc2:
-            st.markdown(f"<div class='risk-chip' style='background:rgba(217,119,6,0.12);border-color:rgba(217,119,6,0.35);'>"
-                        f"<div class='rc-label'>Medium Risk</div><div class='rc-count'>{counts['medium']}</div></div>", unsafe_allow_html=True)
-        rc3, rc4 = st.columns(2)
-        with rc3:
-            st.markdown(f"<div class='risk-chip' style='background:rgba(234,88,12,0.12);border-color:rgba(234,88,12,0.35);'>"
-                        f"<div class='rc-label'>High Risk</div><div class='rc-count'>{counts['high']}</div></div>", unsafe_allow_html=True)
-        with rc4:
-            st.markdown(f"<div class='risk-chip' style='background:rgba(220,38,38,0.12);border-color:rgba(220,38,38,0.35);'>"
-                        f"<div class='rc-label'>Crisis Risk</div><div class='rc-count'>{counts['crisis']}</div></div>", unsafe_allow_html=True)
-        if sum(counts.values()) == 0:
-            st.caption(f"⚠️ No Risk_Level values matched. Raw values in your data: {risk_level_raw_values()}")
+        counts = risk_level_counts(risk_df[risk_df["Year"] == selected_year])
+        for level, color in zip(RISK_LEVELS, RISK_COLORS, strict=True):
+            st.markdown(
+                f"<div class='risk-chip' style='background:rgba({color},0.12);border-color:rgba({color},0.35);'>"
+                f"<div class='rc-label'>{level}</div><div class='rc-count'>{counts[level]}</div></div>",
+                unsafe_allow_html=True,
+            )
+        st.caption("Relative ranking within the year, not a forecast.")
 
     with p3:
         st.markdown(f"<div class='panel-title'>Top Countries by GDP</div><div class='panel-sub'>{selected_year}</div>", unsafe_allow_html=True)
         top10 = df[df["Year"] == selected_year][["Country", "GDP", "GDP_Growth"]].sort_values("GDP", ascending=False).head(10)
         top10["GDP"] = top10["GDP"].apply(lambda v: format_number(v, prefix="$"))
         top10["GDP_Growth"] = top10["GDP_Growth"].apply(lambda v: f"{v:.2f}%" if pd.notna(v) else "N/A")
-        top10 = top10.rename(columns={"GDP": "GDP (Nominal)", "GDP_Growth": "GDP Growth"})
+        top10 = top10.rename(columns={"GDP": "GDP (2010 US$)", "GDP_Growth": "GDP Growth"})
         st.dataframe(top10, use_container_width=True, hide_index=True)
 
 # ===============================
@@ -846,15 +711,7 @@ elif page == "Country Comparison":
     metric = st.selectbox("Select metric", ["GDP", "GDP_Growth", "Inflation", "Unemployment", "Economic_Health_Score"])
 
     if metric == "Economic_Health_Score":
-        if "Economic_Health_Score" in df.columns:
-            score_source = df[df["Year"] == selected_year].copy()
-        elif "Economic_Health_Score" in score_df.columns:
-            score_source = score_df.copy()
-            if "Year" in score_source.columns:
-                score_source = score_source[score_source["Year"] == selected_year]
-        else:
-            score_source = pd.DataFrame()
-
+        score_source = df[df["Year"] == selected_year].dropna(subset=["Economic_Health_Score"])
         if score_source.empty:
             st.warning(f"Economic Health Score data is not available for {selected_year}.")
             fig = go.Figure()
@@ -903,7 +760,7 @@ elif page == "Financial Stability":
     hero("Markets", "Reserves, stock market indicators, and exchange rate conditions")
 
     country_fin = df[(df["Country"] == selected_country) & (df["Year"] <= selected_year)].copy()
-    latest_country = country_fin[country_fin["Year"] == country_fin["Year"].max()]
+    latest_country = country_fin.dropna(subset=["Total_Reserves"]).tail(1)
 
     c1, c2, c3 = st.columns(3)
     with c1:
@@ -946,7 +803,7 @@ elif page == "Trade Analytics":
     hero("Trade", "Exports, imports, and trade balance to gauge external sector strength")
 
     country_trade = df[(df["Country"] == selected_country) & (df["Year"] <= selected_year)].copy()
-    latest_country = country_trade[country_trade["Year"] == country_trade["Year"].max()]
+    latest_country = country_trade.dropna(subset=["Exports", "Imports"]).tail(1)
 
     c1, c2, c3 = st.columns(3)
     with c1:
@@ -986,23 +843,22 @@ elif page == "Trade Analytics":
 # PAGE 5 — RISK INTELLIGENCE
 # ===============================
 elif page == "Global Risk Intelligence":
-    hero("Risk Intelligence", f"High-risk countries, anomaly patterns, and crisis warning signals · {selected_year}")
+    hero("Risk Intelligence", f"Relative country risk and unusual economic conditions · {selected_year}")
 
-    risk_year_df = build_year_risk_df(selected_year)
+    risk_year_df = risk_df[risk_df["Year"] == selected_year]
     counts = risk_level_counts(risk_year_df)
-    rc1, rc2, rc3, rc4 = st.columns(4)
-    for col, label, bucket, bg, border in [
-        (rc1, "Low Risk", "low", "rgba(5,150,105,0.12)", "rgba(5,150,105,0.35)"),
-        (rc2, "Medium Risk", "medium", "rgba(217,119,6,0.12)", "rgba(217,119,6,0.35)"),
-        (rc3, "High Risk", "high", "rgba(234,88,12,0.12)", "rgba(234,88,12,0.35)"),
-        (rc4, "Crisis Risk", "crisis", "rgba(220,38,38,0.12)", "rgba(220,38,38,0.35)"),
-    ]:
+    for col, level, color in zip(st.columns(3), RISK_LEVELS, RISK_COLORS, strict=True):
         with col:
-            st.markdown(f"<div class='risk-chip' style='background:{bg};border-color:{border};'>"
-                        f"<div class='rc-label'>{label}</div><div class='rc-count'>{counts[bucket]}</div>"
-                        f"<div class='rc-label'>Countries</div></div>", unsafe_allow_html=True)
-    if sum(counts.values()) == 0:
-        st.caption(f"⚠️ No Risk_Level values matched for {selected_year}. Raw values in this year: {risk_level_raw_values(risk_year_df)}")
+            st.markdown(
+                f"<div class='risk-chip' style='background:rgba({color},0.12);border-color:rgba({color},0.35);'>"
+                f"<div class='rc-label'>{level}</div><div class='rc-count'>{counts[level]}</div>"
+                f"<div class='rc-label'>Countries</div></div>",
+                unsafe_allow_html=True,
+            )
+    st.caption(
+        "Weighted percentile rank of inflation, unemployment, GDP growth, currency change, stock growth "
+        "and trade balance within the selected year. It compares countries; it does not predict a crisis."
+    )
 
     top_risk = risk_year_df.sort_values("Global_Risk_Score", ascending=False).head(15).sort_values("Global_Risk_Score")
     fig = px.bar(top_risk, y="Country", x="Global_Risk_Score", color="Risk_Level", orientation="h", title="Top Risky Countries")
@@ -1010,8 +866,6 @@ elif page == "Global Risk Intelligence":
     st.plotly_chart(fig, use_container_width=True)
 
     risk_cols = ["Country", "Global_Risk_Score", "Risk_Level"]
-    if "Crisis_Alert" in risk_year_df.columns:
-        risk_cols.append("Crisis_Alert")
     styled_dataframe(risk_year_df.sort_values("Global_Risk_Score", ascending=False).head(15)[risk_cols], {"Global_Risk_Score": "{:.2f}"})
 
     st.markdown("### Anomaly Detection")
@@ -1032,65 +886,47 @@ elif page == "Global Risk Intelligence":
 # PAGE 6 — AI PREDICTIONS
 # ===============================
 elif page == "AI Prediction":
-    hero("AI Predictions", "Inflation prediction, recession probability, and AI-based risk signals")
+    hero("AI Predictions", f"Next-year core inflation estimate · starting from {selected_country}, {selected_year}")
 
-    left, right = st.columns([1, 1.2])
-    with left:
-        st.markdown("<div class='panel-title'>Projected GDP Growth</div>", unsafe_allow_html=True)
-        yr_df = scoped_frame(selected_year)
-        growth_val = yr_df["GDP_Growth"].mean() if not yr_df.empty else 0.0
-        if pd.isna(growth_val):
-            growth_val = 0.0
-        fig = go.Figure(go.Indicator(
-            mode="gauge+number", value=growth_val, number={"suffix": "%", "font": {"size": 34, "color": "#F8FAFC"}},
-            gauge={"axis": {"range": [-5, 10], "tickcolor": "#64748B"}, "bar": {"color": "#3B82F6"},
-                   "bgcolor": "rgba(0,0,0,0)",
-                   "steps": [{"range": [-5, 0], "color": "rgba(239,68,68,0.35)"},
-                             {"range": [0, 4], "color": "rgba(245,158,11,0.30)"},
-                             {"range": [4, 10], "color": "rgba(34,197,94,0.30)"}]},
-        ))
-        fig = style_fig(fig, height=300)
-        st.plotly_chart(fig, use_container_width=True)
-        st.caption(f"{'Global' if view_mode == 'Global View' else selected_country} · {selected_year}")
+    history = df[(df["Country"] == selected_country) & (df["Year"] <= selected_year)]
+    latest = history.iloc[-1] if not history.empty else pd.Series(dtype=float)
+    fields = [
+        ("Inflation", "Core inflation this year (%)"),
+        ("Inflation_Lag", "Core inflation last year (%)"),
+        ("GDP_Growth", "GDP growth this year (%)"),
+        ("GDP_Growth_Lag", "GDP growth last year (%)"),
+        ("Unemployment", "Unemployment (%)"),
+        ("Exchange_Rate_Change", "Exchange-rate change (%)"),
+        ("Stock_Growth", "Stock-market growth (%)"),
+    ]
+    values = {}
+    columns = st.columns(3)
+    for i, (name, label) in enumerate(fields):
+        observed = latest.get(name)
+        default = df[name].median() if pd.isna(observed) else observed
+        with columns[i % 3]:
+            values[name] = st.number_input(
+                label, value=round(float(default), 2),
+                key=f"{name}-{selected_country}-{selected_year}",
+                help="No value reported; showing the all-country median." if pd.isna(observed) else None,
+            )
 
-    with right:
-        st.markdown("### Inflation Prediction Input")
-        col1, col2, col3 = st.columns(3)
-        with col1:
-            gdp = st.number_input("GDP", value=float(latest_df["GDP"].mean()))
-            gdp_growth = st.number_input("GDP Growth", value=float(latest_df["GDP_Growth"].mean()))
-            unemployment = st.number_input("Unemployment", value=float(latest_df["Unemployment"].mean()))
-        with col2:
-            trade_balance = st.number_input("Trade Balance", value=float(latest_df["Trade_Balance"].mean()))
-            exchange_rate = st.number_input("Exchange Rate", value=float(latest_df["Exchange_Rate"].mean()))
-            stock_growth = st.number_input("Stock Growth", value=float(latest_df["Stock_Growth"].mean()))
-        with col3:
-            inflation_lag = st.number_input("Inflation Lag", value=float(df["Inflation_Lag"].mean()))
-            gdp_growth_lag = st.number_input("GDP Growth Lag", value=float(df["GDP_Growth_Lag"].mean()))
-            unemployment_lag = st.number_input("Unemployment Lag", value=float(df["Unemployment_Lag"].mean()))
+    if st.button("Predict next year's inflation"):
+        prediction = load_inflation_model().predict(pd.DataFrame([values]))[0]
+        st.success(f"Estimated core inflation in {selected_year + 1}: {prediction:.2f}%")
 
-        try:
-            inflation_model = joblib.load("models/inflation_model.pkl")
-        except Exception:
-            inflation_model = joblib.load("inflation_model.pkl")
+    accuracy = METRICS["inflation"]
+    st.info(
+        f"On past years the estimate was off by {accuracy['model_mae']:.2f} percentage points on average, "
+        f"against {accuracy['baseline_mae']:.2f} for simply assuming no change. Treat it as a rough guide."
+    )
 
-        input_data = pd.DataFrame({
-            "GDP": [gdp], "GDP_Growth": [gdp_growth], "Unemployment": [unemployment],
-            "Trade_Balance": [trade_balance], "Exchange_Rate": [exchange_rate], "Stock_Growth": [stock_growth],
-            "Inflation_Lag": [inflation_lag], "GDP_Growth_Lag": [gdp_growth_lag], "Unemployment_Lag": [unemployment_lag],
-        })
-
-        if st.button("Predict Inflation"):
-            prediction = inflation_model.predict(input_data)[0]
-            st.success(f"Predicted Inflation: {prediction:.2f}%")
-
-    st.markdown("### Recession Probability")
-    selected_rec = recession_df[recession_df["Country"] == selected_country].sort_values("Year")
-    selected_rec = selected_rec[selected_rec["Year"] <= selected_year]
-    if "Recession_Probability" in selected_rec.columns:
-        fig = px.line(selected_rec, x="Year", y="Recession_Probability", markers=True, title=f"Recession Probability — {selected_country}")
-        fig = style_fig(fig)
-        st.plotly_chart(fig, use_container_width=True)
+    st.markdown(f"### GDP growth history — {selected_country}")
+    fig = px.bar(history, x="Year", y="GDP_Growth", labels={"GDP_Growth": "GDP growth (%)"})
+    fig = style_fig(fig)
+    fig.update_traces(marker_color=np.where(history["GDP_Growth"] < 0, "#EF4444", "#3B82F6"))
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption("Red bars are years when the economy shrank.")
 
 # ===============================
 # PAGE 7 — COUNTRY ANALYSIS (clustering)
@@ -1098,14 +934,14 @@ elif page == "AI Prediction":
 elif page == "Country Clustering":
     hero("Country Analysis", f"Segment countries using KMeans clustering and PCA-based economic positioning · {selected_year}")
 
-    cluster_year_df = build_year_cluster_df(selected_year)
+    cluster_year_df = cluster_df[cluster_df["Year"] == selected_year]
 
     fig = px.scatter(cluster_year_df, x="PCA1", y="PCA2", color="Cluster", hover_name="Country", title="Country Economic Segmentation")
     fig = style_fig(fig, height=520)
     st.plotly_chart(fig, use_container_width=True)
 
     st.markdown("### Cluster Profile")
-    cluster_features = ["GDP", "GDP_Growth", "Inflation", "Unemployment", "Trade_Balance", "Total_Reserves", "Stock_Growth"]
+    cluster_features = ["GDP_Growth", "Inflation", "Unemployment", "Stock_Growth"]
     available_cluster_features = [c for c in cluster_features if c in cluster_year_df.columns]
     cluster_profile = cluster_year_df.groupby("Cluster")[available_cluster_features].mean()
     styled_dataframe(cluster_profile)
