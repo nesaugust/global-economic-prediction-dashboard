@@ -1,269 +1,98 @@
 # Global Economic Prediction Dashboard
 
-A machine learning-powered economic analytics dashboard built using Python and Streamlit to analyze global economic indicators, forecast inflation trends, detect recession risks, and visualize country-level economic performance.
+Compares 87 economies on growth, inflation, trade and risk, and estimates next year's core inflation.
 
-## Live Demo
+[Live dashboard](https://global-economic-prediction-dashboard-qldrufuvmj3v8khn6mjged.streamlit.app/) · Python, pandas, scikit-learn, Plotly, Streamlit
 
-[https://global-economic-prediction-dashboard-qldrufuvmj3v8khn6mjged.streamlit.app/]
+![Dashboard](dashboard.png)
 
-## GitHub Repository
+## 1. The problem
 
-[https://github.com/nesaugust/global-economic-prediction-dashboard]
+Economic indicators arrive in separate files with different countries, years and gaps. That makes it slow to compare countries, and easy to compare them wrongly.
 
----
+**Questions**
 
-# Project Overview
+- How do countries compare on growth, inflation, unemployment, trade and markets?
+- Can next year's inflation, or a shrinking economy, be predicted from this year's data?
 
-This project combines:
+## 2. The data
 
-* Data Analytics
-* Machine Learning
-* Forecasting
-* Economic Risk Analysis
-* Interactive Visualization
+`Raw Data/` holds 13 Excel workbooks, each with one indicator, years down the side and countries across the top. Eleven are used. "Terms of Trade" is empty, and the year-on-year CPI file covers regions but no countries.
 
-to create a complete global economic intelligence dashboard.
+The result is one table of 2,254 country-years: 87 countries from 1998 to 2025.
 
-The dashboard helps users explore worldwide economic trends, compare countries, detect high-risk economies, and generate AI-based economic predictions.
+## 3. Data cleaning
 
----
+1. Reshape each workbook to one row per country and year, then merge them.
+2. Remove regional and income-group totals such as "Advanced Economies", which would double-count their members.
+3. Keep only rows with GDP growth. This drops 2026, which has no GDP data yet.
+4. Calculate growth rates within each country and never across a gap. Inflation is the yearly change in the core price index.
+5. **Leave missing values missing.** About 39% of inflation and 57% of export values are not reported, and the dashboard shows them as gaps.
 
-# Dashboard Features
+> **What changed from my first version.** I originally filled gaps with the all-country median. That set 86% of the inflation column to a single number, and gave every country 0% growth in 2026. The pipeline now has a check that fails if one value dominates the column.
 
-## 1. Global Overview
+## 4. Data validation
 
-* Global GDP trend
-* Inflation analysis
-* Unemployment trend
-* KPI summary cards
+`pipeline/clean.py` runs eight checks before anything is written. They include one row per country and year, no regional totals, positive GDP, unemployment from 0 to 100%, consecutive years, and no single repeated inflation value.
 
-## 2. Country Comparison
+## 5. Modelling
 
-* Compare multiple countries
-* Economic rankings
-* Economic score analysis
+Both models use this year's data to predict **next** year. Each test year is predicted by a model trained only on earlier years.
 
-## 3. Trade Analytics
+<!-- RESULTS:START -->
+| Task (predict next year) | Test records | Model | Simple baseline |
+|---|---:|---:|---:|
+| Core inflation, mean absolute error | 732 | 1.18 pp | 1.21 pp (same as this year) |
+| GDP contraction, ROC-AUC | 1,130 | 0.532 | 0.606 (rank by this year's growth) |
 
-* Export and import analysis
-* Trade balance visualization
-* International trade comparison
+The inflation model beats the baseline in 6 of 13 test years. GDP contracted in 14.2% of test records; leaving out the 2020 COVID shock, ROC-AUC is 0.670.
+<!-- RESULTS:END -->
 
-## 4. Financial Stability
+**What this means**
 
-* Foreign reserve monitoring
-* Exchange rate analysis
-* Stock market indicators
+- **Inflation:** only slightly better than assuming nothing changes. It is on the dashboard as a rough guide, with its error shown beside it.
+- **GDP contraction:** worse than a simple ranking, so it is **not** used on the dashboard. My first version reported 100% accuracy because its inputs included the growth figure that defined the answer.
 
-## 5. AI Prediction
+The dashboard also uses three descriptive methods, which are summaries and not predictions:
 
-* Inflation prediction model
-* Recession probability prediction
-* Economic forecasting
+| Method | Purpose |
+|---|---|
+| Weighted percentile rank | Risk and economic-health scores within each year |
+| Isolation Forest | Flags the 8% most unusual country-years |
+| K-Means with PCA | Groups countries with similar conditions each year |
 
-## 6. Global Risk Intelligence
+## 6. The final product
 
-* Top risky countries
-* Anomaly detection
-* Crisis alert system
+An eight-page Streamlit dashboard: overview, country comparison, markets, trade, risk, inflation estimate, country groups, and a data explorer with CSV download. Every page follows the selected year. It opens on 2024, the latest year with trade data.
 
-## 7. Country Clustering
+## Run it
 
-* Economic segmentation
-* PCA visualization
-* K-Means clustering
-
----
-
-# Technologies Used
-
-## Programming Language
-
-* Python
-
-## Data Processing
-
-* Pandas
-* NumPy
-
-## Visualization
-
-* Plotly
-* Matplotlib
-* Seaborn
-
-## Machine Learning
-
-* Scikit-learn
-* XGBoost
-
-## Dashboard Framework
-
-* Streamlit
-
----
-
-# Project Structure
-
-```text id="3zw1sa"
-global-economic-prediction-dashboard/
-│
-├── EDA_FeatureEngineering/
-│   ├── global_economy_clean_dataset.csv
-│   ├── global_economy_dataset.csv
-│   └── mergedata.ipynb
-│
-├── Prediction_Data/
-│   ├── anomaly_detection_data.csv
-│   ├── country_cluster_data.csv
-│   ├── economic_score_data.csv
-│   ├── final_global_economy_data.csv
-│   ├── recession_probability_data.csv
-│   └── risk_score_data.csv
-│
-├── Raw Data/
-│   ├── CPI Price datasets
-│   ├── GDP datasets
-│   ├── Exchange Rate datasets
-│   ├── Trade datasets
-│   ├── Unemployment datasets
-│   └── Financial datasets
-│
-├── models/
-│   ├── anomaly_model.pkl
-│   ├── inflation_model.pkl
-│   ├── pca_model.pkl
-│   ├── recession_model.pkl
-│   └── scaler.pkl
-│
-├── app.py
-├── data_modelling.ipynb
-├── processed_global_economy_data.csv
-├── requirements.txt
-├── README.md
-└── .gitignore
-```
-
----
-
-# Machine Learning Models
-
-## Inflation Prediction Model
-
-Predicts future inflation trends using historical economic indicators.
-
-## Recession Prediction Model
-
-Estimates recession probability using macroeconomic features.
-
-## Anomaly Detection Model
-
-Detects countries with unusual economic conditions and potential crisis signals.
-
-## Country Clustering
-
-Groups countries into economic segments using:
-
-* K-Means Clustering
-* PCA Dimensionality Reduction
-
----
-
-# Project Workflow
-
-## Step 1 — Raw Data Collection
-
-Collected multiple global economic datasets including:
-
-* GDP
-* Inflation
-* Unemployment
-* Exports & Imports
-* Foreign Reserves
-* Exchange Rates
-* Stock Market Data
-
-## Step 2 — Data Cleaning & Feature Engineering
-
-Performed:
-
-* Missing value handling
-* Data merging
-* Feature engineering
-* Country-year aggregation
-* Economic score generation
-
-## Step 3 — Exploratory Data Analysis (EDA)
-
-Analyzed:
-
-* Global economic trends
-* Country comparison
-* Correlation analysis
-* Risk patterns
-
-## Step 4 — Machine Learning Modelling
-
-Built:
-
-* Inflation prediction model
-* Recession classifier
-* Economic clustering model
-* Anomaly detection system
-
-## Step 5 — Dashboard Development
-
-Created an interactive Streamlit dashboard with:
-
-* Dynamic filters
-* Interactive charts
-* Forecasting visualizations
-* Risk analytics
-
-## Step 6 — Deployment
-
-Deployed the project using Streamlit Cloud and GitHub integration.
-
----
-
-# Installation
-
-Clone the repository:
-
-```bash id="xw33bk"
-git clone https://github.com/nesaugust/global-economic-prediction-dashboard.git
-```
-
-Move into the project folder:
-
-```bash id="p7xiy9"
-cd global-economic-prediction-dashboard
-```
-
-Install dependencies:
-
-```bash id="0v5wws"
+```bash
 pip install -r requirements.txt
-```
-
-Run the Streamlit app:
-
-```bash id="dgtjif"
+python -m pipeline.run      # clean, validate, score, evaluate, refresh this README
 streamlit run app.py
+python -m pytest            # needs: pip install pytest
 ```
 
----
+GitHub Actions rebuilds every output and tests all eight pages on every push.
 
-# Future Improvements
+```text
+Raw Data/                              source workbooks
+pipeline/clean.py                      merging, cleaning, validation
+pipeline/scores.py                     risk scores, anomalies, clusters
+pipeline/run.py                        full run and model evaluation
+processed_global_economy_data.csv      clean country-year table
+Prediction_Data/                       dashboard inputs
+app.py                                 dashboard
+reports/metrics.json                   every result shown above
+tests/                                 data, leakage and page tests
+notebooks/                             first version, kept for reference
+```
 
-* Real-time economic API integration
-* Deep learning forecasting models
-* Interactive world heatmaps
-* Advanced economic simulations
-* Cloud database integration
+## Limitations and next steps
 
----
+- Core inflation is available for 57 of the 87 countries.
+- Hyperinflation (above 30%) is outside the inflation model's range.
+- Shocks such as COVID-19 cannot be predicted from yearly data. Monthly or survey data would be the next thing to try.
 
-# Author
-
-Agnes Jeni Makay
+**Author:** Agnes Jeni Makay · [LinkedIn](https://www.linkedin.com/in/agnes-makay) · [Portfolio](https://nesaugust.github.io/)
